@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Product Labels</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+    :root {
+      --ink:       #1a1a2e;
+      --ink-light: #4a4a6a;
+      --accent:    #c0392b;
+      --border:    #1a1a2e;
+      --bg:        #f5f0e8;
+      --label-bg:  #ffffff;
+      --hdr:       #1a1a2e;
+      --fhead:     'DM Serif Display', Georgia, serif;
+      --fbody:     'DM Sans', sans-serif;
+    }
+    body { background:var(--bg); font-family:var(--fbody); color:var(--ink); min-height:100vh; }
+
+    /* ══ TOP BAR ═════════════════════════════════════════════ */
+    .topbar {
+      background:var(--hdr);
+      padding:8px 18px;
+      display:flex; align-items:flex-end; gap:9px; flex-wrap:wrap;
+      position:sticky; top:0; z-index:100;
+      box-shadow:0 2px 14px rgba(0,0,0,.32);
+    }
+    .tb-title {
+      font-family:var(--fhead); font-size:1.18rem; color:#fff;
+      white-space:nowrap; padding-bottom:1px; margin-right:2px;
+    }
+    .tb-sep { width:1px; height:28px; background:rgba(255,255,255,.18); flex-shrink:0; }
+
+    .ctrl { display:flex; flex-direction:column; gap:2px; }
+    .ctrl-lbl { font-size:.60rem; color:rgba(255,255,255,.48); text-transform:uppercase; letter-spacing:.07em; white-space:nowrap; }
+
+    .tb-sel {
+      background:rgba(255,255,255,.10); color:#fff;
+      border:1.5px solid rgba(255,255,255,.24); border-radius:6px;
+      padding:5px 22px 5px 8px;
+      font-family:var(--fbody); font-size:.76rem; font-weight:500;
+      outline:none; transition:border-color .14s, background .14s;
+      appearance:none; -webkit-appearance:none;
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='rgba(255,255,255,.48)'/%3E%3C/svg%3E");
+      background-repeat:no-repeat; background-position:right 7px center;
+      background-color:rgba(255,255,255,.10);
+    }
+    .tb-sel option    { background:#1a1a2e; color:#fff; }
+    .tb-sel optgroup  { background:#0d0d1e; color:rgba(255,255,255,.5); font-size:.70rem; }
+    .tb-sel:hover     { border-color:rgba(255,255,255,.52); background-color:rgba(255,255,255,.16); }
+    .tb-sel:focus     { border-color:#fff; }
+
+    /* info chip */
+    #sizeInfo {
+      font-size:.60rem; color:rgba(255,255,255,.55);
+      background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14);
+      border-radius:4px; padding:2px 7px; white-space:nowrap; align-self:flex-end;
+      margin-bottom:1px;
+    }
+
+    .btn-gen {
+      background:#27ae60; color:#fff; border:none;
+      padding:6px 15px; border-radius:6px;
+      font-family:var(--fbody); font-size:.76rem; font-weight:700;
+      cursor:pointer; letter-spacing:.03em;
+      transition:opacity .14s, transform .10s; white-space:nowrap;
+    }
+    .btn-gen:hover  { opacity:.87; }
+    .btn-gen:active { transform:scale(.97); }
+
+    .btn-pdf {
+      background:var(--accent); color:#fff; border:none;
+      padding:6px 15px; border-radius:6px;
+      font-family:var(--fbody); font-size:.76rem; font-weight:700;
+      cursor:pointer; letter-spacing:.03em;
+      transition:opacity .14s, transform .10s; white-space:nowrap;
+    }
+    .btn-pdf:hover    { opacity:.87; }
+    .btn-pdf:active   { transform:scale(.97); }
+    .btn-pdf:disabled { opacity:.35; cursor:not-allowed; }
+
+    .btn-ref {
+      background:rgba(255,255,255,.10); color:#fff;
+      border:1.5px solid rgba(255,255,255,.24);
+      padding:6px 12px; border-radius:6px;
+      font-family:var(--fbody); font-size:.76rem; font-weight:600;
+      cursor:pointer; transition:background .14s; white-space:nowrap;
+    }
+    .btn-ref:hover { background:rgba(255,255,255,.18); }
+
+    .btn-print {
+      background:#2980b9; color:#fff; border:none;
+      padding:6px 15px; border-radius:6px;
+      font-family:var(--fbody); font-size:.76rem; font-weight:700;
+      cursor:pointer; letter-spacing:.03em;
+      transition:opacity .14s, transform .10s; white-space:nowrap;
+    }
+    .btn-print:hover  { opacity:.87; }
+    .btn-print:active { transform:scale(.97); }
+
+    /* Clean print view — hide everything except the label grid */
+    @media print {
+      body * { visibility: hidden; }
+      #labelGrid, #labelGrid * { visibility: visible; }
+      #labelGrid {
+        position: fixed;
+        top: 0; left: 0;
+        border: none !important;
+      }
+      #labelGrid .label {
+        border: 1px solid #999 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+
+    .badge {
+      background:rgba(255,255,255,.11); color:rgba(255,255,255,.78);
+      font-size:.67rem; font-weight:600;
+      padding:3px 9px; border-radius:20px;
+      border:1px solid rgba(255,255,255,.16);
+      white-space:nowrap; align-self:center;
+    }
+    .tb-spacer { flex:1; min-width:4px; }
+
+    /* ══ STATUS BAR ══════════════════════════════════════════ */
+    .status-bar {
+      background:#fff; border-bottom:1px solid #ddd;
+      padding:6px 18px; font-size:.72rem; color:var(--ink-light);
+      display:flex; align-items:center; gap:8px;
+    }
+    .sdot { width:8px; height:8px; border-radius:50%; background:#27ae60; flex-shrink:0; animation:pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    /* ══ PAGE WRAP ═══════════════════════════════════════════ */
+    .page-wrap { padding:20px 22px 60px; max-width:1300px; margin:0 auto; }
+
+    .state-msg { text-align:center; padding:80px 20px; color:var(--ink-light); }
+    .state-msg .icon { font-size:2.2rem; margin-bottom:10px; }
+
+    /* ══ LABEL GRID ══════════════════════════════════════════ */
+    .label-grid {
+      display:grid;
+      grid-template-columns:repeat(var(--lbl-cols,3), var(--lbl-wpx,185px));
+      gap:0;
+      border-top: 2px solid var(--border);
+      border-left:2px solid var(--border);
+      width:fit-content; max-width:100%;
+    }
+
+    /* ══ SINGLE LABEL ════════════════════════════════════════ */
+    .label {
+      background:var(--label-bg);
+      border-right: 2px solid var(--border);
+      border-bottom:2px solid var(--border);
+      padding:9px 10px 7px;
+      display:flex; flex-direction:column; gap:2px;
+      position:relative; overflow:hidden;
+      animation:fadeIn .20s ease both;
+    }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
+
+    .lbl-srno { position:absolute; top:4px; right:6px; font-size:.56rem; color:#bbb; font-weight:700; }
+    .lbl-row  { display:flex; gap:3px; flex-wrap:wrap; line-height:1.36; }
+    .lbl-key  { font-weight:700; white-space:nowrap; color:var(--ink);       font-size:var(--lbl-fs,.73rem); }
+    .lbl-val  { color:var(--ink-light); font-size:var(--lbl-fs,.73rem); word-break:break-word; }
+    .k-name   { font-size:calc(var(--lbl-fs,.73rem) + .03rem); }
+    .k-web    { color:var(--accent) !important; }
+    .lbl-div  { border:none; border-top:1px dashed #ddd; margin:2px 0; }
+
+    .lbl-qr-row {
+      display:flex; align-items:flex-end;
+      justify-content:space-between;
+      margin-top:auto; padding-top:2px; gap:5px;
+    }
+    .lbl-qr-row .lbl-info { flex:1; min-width:0; }
+    .qr-img { flex-shrink:0; border:1px solid #eee; border-radius:3px; }
+    .qr-ph  { flex-shrink:0; background:#f5f5f5; border:1px dashed #ccc; border-radius:3px;
+               display:flex; align-items:center; justify-content:center;
+               font-size:.48rem; color:#bbb; text-align:center; line-height:1.3; }
+
+    /* ══ PDF OVERLAY ═════════════════════════════════════════ */
+    #pdfOvl {
+      display:none; position:fixed; inset:0;
+      background:rgba(0,0,0,.52); z-index:999;
+      align-items:center; justify-content:center;
+    }
+    #pdfOvl.show { display:flex; }
+    .pdf-box {
+      background:#fff; border-radius:12px;
+      padding:32px 44px; text-align:center;
+      box-shadow:0 8px 32px rgba(0,0,0,.22);
+    }
+    .spin-ring {
+      width:38px; height:38px;
+      border:4px solid #eee; border-top-color:var(--accent);
+      border-radius:50%; animation:spin .7s linear infinite;
+      margin:0 auto 12px;
+    }
+    @keyframes spin { to{transform:rotate(360deg)} }
+    .pdf-box p { font-size:.86rem; color:var(--ink-light); }
+  </style>
+</head>
+<body>
+
+<!-- ══ TOP BAR ══════════════════════════════════════════════ -->
+<div class="topbar">
+  <span class="tb-title">🏷️ Product Labels</span>
+  <div class="tb-sep"></div>
+
+  <!-- Sr.No dropdown — no "All", products only -->
+  <div class="ctrl">
+    <span class="ctrl-lbl">Sr. No.</span>
+    <select class="tb-sel" id="srFilter" style="min-width:150px;">
+      <option value="" disabled selected>Loading…</option>
+    </select>
+  </div>
+
+  <!-- Label Size — real Labellife A4 sizes -->
+  <div class="ctrl">
+    <span class="ctrl-lbl">Label Size (A4 sheet)</span>
+    <select class="tb-sel" id="sizeSelect" style="min-width:205px;" onchange="onSizeChange()">
+      <!--
+        data-wm  = label width  in mm
+        data-hm  = label height in mm
+        data-col = columns per A4 sheet
+        data-n   = total labels per sheet (capacity)
+      -->
+      <optgroup label="── 2–4 labels / sheet ──────────">
+        <option value="2-210x148"   data-wm="210"  data-hm="148"  data-col="1" data-n="2">  2 labels — 210 × 148 mm</option>
+        <option value="4-192x62"    data-wm="192"  data-hm="62"   data-col="1" data-n="4">  4 labels — 192 × 62 mm</option>
+        <option value="4-105x148"   data-wm="105"  data-hm="148"  data-col="2" data-n="4">  4 labels — 105 × 148 mm</option>
+      </optgroup>
+      <optgroup label="── 8–14 labels / sheet ─────────">
+        <option value="8-105x74"    data-wm="105"  data-hm="74"   data-col="2" data-n="8">  8 labels — 105 × 74 mm</option>
+        <option value="4-105x70"    data-wm="105"  data-hm="70"   data-col="2" data-n="4">  4 labels — 105 × 70 mm</option>
+        <option value="10-105x57"   data-wm="105"  data-hm="57"   data-col="2" data-n="10">10 labels — 105 × 57 mm</option>
+        <option value="12-105x48"   data-wm="105"  data-hm="48"   data-col="2" data-n="12">12 labels — 105 × 48 mm</option>
+        <option value="14-99x38"    data-wm="99"   data-hm="38"   data-col="2" data-n="14">14 labels —  99 × 38 mm</option>
+      </optgroup>
+      <optgroup label="── 16–24 labels / sheet ────────">
+        <option value="16-99x34"    data-wm="99"   data-hm="34"   data-col="2" data-n="16">16 labels —  99 × 34 mm</option>
+        <option value="18-70x48"    data-wm="70"   data-hm="48"   data-col="3" data-n="18">18 labels —  70 × 48 mm</option>
+        <option value="21-70x41"    data-wm="70"   data-hm="41"   data-col="3" data-n="21" selected>21 labels —  70 × 41 mm ✦</option>
+        <option value="24-66x34"    data-wm="66"   data-hm="34"   data-col="3" data-n="24">24 labels —  66 × 34 mm</option>
+      </optgroup>
+      <optgroup label="── 27–40 labels / sheet ────────">
+        <option value="27-70x32"    data-wm="70"   data-hm="32"   data-col="3" data-n="27">27 labels —  70 × 32 mm</option>
+        <option value="30-70x29.6"  data-wm="70"   data-hm="29.6" data-col="3" data-n="30">30 labels —  70 × 29.6 mm</option>
+        <option value="33-70x25.4"  data-wm="70"   data-hm="25.4" data-col="3" data-n="33">33 labels —  70 × 25.4 mm</option>
+        <option value="40-52x29.7"  data-wm="52.5" data-hm="29.7" data-col="4" data-n="40">40 labels — 52.5 × 29.7 mm</option>
+      </optgroup>
+    </select>
+  </div>
+
+  <!-- Info chip: px size + sheet capacity -->
+  <span id="sizeInfo">—</span>
+
+  <!-- Generate -->
+  <button class="btn-gen" onclick="generateLabels()">▶ Generate</button>
+
+  <!-- Refresh (moved here, next to Generate) -->
+  <button class="btn-ref" onclick="loadProducts()">↻ Refresh</button>
+
+  <div class="tb-spacer"></div>
+  <span class="badge" id="countBadge">—</span>
+  <button class="btn-pdf" id="btnPdf" onclick="generatePDF()" disabled>⬇ Generate PDF</button>
+
+  <!-- Print Label (direct browser print) -->
+  <button class="btn-print" onclick="printLabels()">🖨 Print Label</button>
+</div>
+
+<!-- ══ STATUS BAR ════════════════════════════════════════════ -->
+<div class="status-bar">
+  <span class="sdot" id="sdot"></span>
+  <span id="statusTxt">Connecting to sheet…</span>
+</div>
+
+<!-- ══ CONTENT ═══════════════════════════════════════════════ -->
+<div class="page-wrap">
+  <div id="content">
+    <div class="state-msg"><div class="icon">⏳</div><div>Loading products from your sheet…</div></div>
+  </div>
+</div>
+
+<!-- PDF overlay -->
+<div id="pdfOvl">
+  <div class="pdf-box">
+    <div class="spin-ring"></div>
+    <p id="pdfMsg">Generating PDF…<br><small>Please wait</small></p>
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════════════
+   1 mm = 3.7795275591 px at 96 dpi
+══════════════════════════════════════════════════════════ */
+var MM2PX = 3.7795275591;
+
+/* ══ STATE ════════════════════════════════════════════════ */
+var allProducts   = [];
+var shownProducts = [];
+var companyConfig = {};
+
+/* ══ SIZE HELPERS ═════════════════════════════════════════ */
+function getSz() {
+  var sel  = document.getElementById("sizeSelect");
+  var opt  = sel.options[sel.selectedIndex];
+  var wm   = parseFloat(opt.dataset.wm);
+  var hm   = parseFloat(opt.dataset.hm);
+  var cols = parseInt(opt.dataset.col);
+  var n    = parseInt(opt.dataset.n);     // ← total labels per sheet
+  var wpx  = Math.round(wm * MM2PX);
+  var hpx  = Math.round(hm * MM2PX);
+  var fs   = Math.max(0.54, Math.min(0.90, hpx / 210));
+  return { wm:wm, hm:hm, wpx:wpx, hpx:hpx, cols:cols, n:n, fs:fs };
+}
+
+function onSizeChange() {
+  var sz = getSz();
+  document.getElementById("sizeInfo").textContent =
+    sz.wpx + " × " + sz.hpx + " px  |  "
+    + sz.cols + " col  |  " + sz.n + " / sheet";
+}
+
+/* ══ LOAD FROM APPS SCRIPT ════════════════════════════════ */
+function loadProducts() {
+  setSt("Fetching data from sheet…", "#f39c12");
+  google.script.run
+    .withSuccessHandler(function(r) {
+      if (r.error) { showErr(r.error); setSt("Error: "+r.error,"#e74c3c"); return; }
+      companyConfig = r.config   || {};
+      allProducts   = r.products || [];
+      fillSrDrop(allProducts);
+      onSizeChange();
+      // auto-generate first product on first load
+      if (allProducts.length > 0) generateLabels();
+      setSt("Live — synced "+new Date().toLocaleTimeString()
+        +" · Edit sheet then click ↻","#27ae60");
+    })
+    .withFailureHandler(function(e){
+      showErr("Connection failed: "+(e.message||e));
+      setSt("Connection failed","#e74c3c");
+    })
+    .getProducts();
+}
+
+/* ══ SR.NO DROPDOWN — products only, no "All" ════════════ */
+function fillSrDrop(products) {
+  var sel = document.getElementById("srFilter");
+  sel.innerHTML = "";
+  if (products.length === 0) {
+    var o = document.createElement("option");
+    o.value = ""; o.disabled = true; o.selected = true;
+    o.textContent = "No products found";
+    sel.appendChild(o);
+    return;
+  }
+  products.forEach(function(p, i){
+    var o = document.createElement("option");
+    o.value = String(p.srno);
+    o.textContent = "#"+p.srno+" — "+p.name;
+    if (i === 0) o.selected = true;   // auto-select first product
+    sel.appendChild(o);
+  });
+}
+
+/* ══ GENERATE ═════════════════════════════════════════════
+   Logic:
+   - Find the selected product
+   - Repeat it exactly sz.n times (= full sheet capacity)
+   - Render those sz.n labels → one perfect sheet
+══════════════════════════════════════════════════════════ */
+function generateLabels() {
+  var sr  = document.getElementById("srFilter").value;
+  var sz  = getSz();
+
+  // Find the selected product
+  var product = allProducts.find(function(p){ return String(p.srno)===sr; });
+  if (!product) {
+    showErr("Please select a product from the Sr. No. dropdown.");
+    return;
+  }
+
+  // Fill entire sheet: repeat product sz.n times
+  shownProducts = [];
+  for (var i = 0; i < sz.n; i++) {
+    shownProducts.push(product);
+  }
+
+  renderLabels(shownProducts);
+
+  document.getElementById("countBadge").textContent =
+    sz.n + " labels  (1 sheet)";
+  document.getElementById("btnPdf").disabled = false;
+}
+
+/* ══ RENDER ═══════════════════════════════════════════════ */
+function renderLabels(products) {
+  var content = document.getElementById("content");
+
+  if (!products || products.length === 0) {
+    content.innerHTML = '<div class="state-msg"><div class="icon">📭</div>'
+      +'<div>Select a product and click <strong>▶ Generate</strong>.</div></div>';
+    return;
+  }
+
+  var sz   = getSz();
+  var qrSz = Math.max(28, Math.min(56, Math.floor(sz.hpx * 0.30)));
+
+  content.style.setProperty("--lbl-cols", sz.cols);
+  content.style.setProperty("--lbl-wpx",  sz.wpx+"px");
+  content.style.setProperty("--lbl-hpx",  sz.hpx+"px");
+  content.style.setProperty("--lbl-fs",   sz.fs+"rem");
+
+  var html = '<div class="label-grid" id="labelGrid">';
+
+  products.forEach(function(p, i){
+    var qr  = mkQr(p.url);
+    var dly = (i % 50) * 14;
+
+    html += '<div class="label" style="animation-delay:'+dly
+      +'ms;width:'+sz.wpx+'px;min-height:'+sz.hpx+'px;">'
+
+      +'<span class="lbl-srno">#'+esc(p.srno)+'</span>'
+
+      +'<div class="lbl-row">'
+        +'<span class="lbl-key k-name">ProductName</span>'
+        +'<span style="color:#c0392b;font-weight:700;font-size:'+sz.fs+'rem;">-</span>'
+        +'<span class="lbl-val" style="font-weight:700;color:#1a1a2e;">'+esc(p.name)+'</span>'
+      +'</div>'
+
+      +'<div class="lbl-row">'
+        +'<span class="lbl-key">Description</span>'
+        +'<span class="lbl-val">'+esc(p.description)+'</span>'
+      +'</div>'
+
+      +'<div class="lbl-row">'
+        +'<span class="lbl-key">Use</span>'
+        +'<span style="color:#c0392b;font-size:'+sz.fs+'rem;">-</span>'
+        +'<span class="lbl-val">'+esc(p.use)+'</span>'
+      +'</div>'
+
+      +'<hr class="lbl-div"/>'
+
+      +'<div class="lbl-qr-row">'
+        +'<div class="lbl-info">'
+          +'<div class="lbl-row">'
+            +'<span class="lbl-key k-web">Website:-</span>'
+            +'<span class="lbl-val">'+esc(companyConfig.website||"")+'</span>'
+          +'</div>'
+          +'<div class="lbl-row">'
+            +'<span class="lbl-key">Address:-</span>'
+            +'<span class="lbl-val">'+esc(companyConfig.address||"")+'</span>'
+          +'</div>'
+          +'<div class="lbl-row">'
+            +'<span class="lbl-key">Mob-</span>'
+            +'<span class="lbl-val">'+esc(companyConfig.mobile||"")+'</span>'
+          +'</div>'
+        +'</div>'
+        +(qr
+          ? '<img class="qr-img" src="'+qr+'" width="'+qrSz+'" height="'+qrSz+'" alt="QR" loading="lazy" '
+            +'onerror="this.outerHTML=\'<div class=qr-ph style=\\\'width:'+qrSz+'px;height:'+qrSz+'px\\\'>No QR</div>\'">'
+          : '<div class="qr-ph" style="width:'+qrSz+'px;height:'+qrSz+'px;">No URL</div>')
+      +'</div>'
+    +'</div>';
+  });
+
+  html += '</div>';
+  content.innerHTML = html;
+}
+
+/* ══ GENERATE PDF ═════════════════════════════════════════
+   Pure jsPDF vector drawing — no html2canvas, no clipping.
+   Each label is drawn directly onto the PDF page.
+══════════════════════════════════════════════════════════ */
+async function generatePDF() {
+  if (!shownProducts || shownProducts.length === 0) {
+    alert("Generate labels first."); return;
+  }
+
+  var sz   = getSz();
+  var rows = Math.ceil(sz.n / sz.cols);
+
+  // Page = exact label-sheet size, zero margins
+  var pageWmm = sz.wm * sz.cols;
+  var pageHmm = sz.hm * rows;
+
+  document.getElementById("pdfOvl").classList.add("show");
+  document.getElementById("pdfMsg").innerHTML =
+    "Generating PDF…<br><small>"
+    +sz.n+" labels · "+sz.cols+" col × "+rows+" row · "
+    +sz.wm+"×"+sz.hm+" mm</small>";
+
+  try {
+    var { jsPDF } = window.jspdf;
+    var pdf = new jsPDF({
+      orientation: pageWmm > pageHmm ? "landscape" : "portrait",
+      unit: "mm",
+      format: [pageWmm, pageHmm]
+    });
+
+    // Pre-fetch QR as base64 (only needed once — same product repeated)
+    var qrB64 = null;
+    var qrUrl = shownProducts[0] ? mkQr(shownProducts[0].url) : null;
+    if (qrUrl) {
+      try { qrB64 = await fetchImageAsBase64(qrUrl); } catch(e) { qrB64 = null; }
+    }
+
+    var lw = sz.wm;   // label width  mm
+    var lh = sz.hm;   // label height mm
+
+    // Font sizes scaled to label height
+    var fsBig  = Math.max(4, Math.min(9,  lh * 0.060));
+    var fsMed  = Math.max(3.5, Math.min(7.5, lh * 0.050));
+    var fsSmall= Math.max(3, Math.min(6.5, lh * 0.042));
+    var qrSize = Math.max(6, Math.min(18, lh * 0.28));
+    var pad    = Math.max(1.5, lw * 0.025); // horizontal padding
+    var padT   = Math.max(1.5, lh * 0.040); // top padding
+    var lineH  = fsMed * 0.45;              // line height in mm
+
+    shownProducts.forEach(function(p, idx) {
+      var col = idx % sz.cols;
+      var row = Math.floor(idx / sz.cols);
+      var x0  = col * lw;   // left edge of this label
+      var y0  = row * lh;   // top  edge of this label
+
+      // ── Border ──────────────────────────────────────────
+      pdf.setDrawColor(40, 40, 40);
+      pdf.setLineWidth(0.25);
+      pdf.rect(x0, y0, lw, lh);
+
+      // ── Helper: wrapped text, returns final Y ────────────
+      function drawText(text, x, y, fs, bold, color) {
+        pdf.setFontSize(fs);
+        pdf.setFont("helvetica", bold ? "bold" : "normal");
+        pdf.setTextColor(color[0], color[1], color[2]);
+        var maxW = lw - pad*2 - (qrSize + 1.5);
+        var lines = pdf.splitTextToSize(String(text||""), maxW);
+        lines.forEach(function(line, li) {
+          pdf.text(line, x, y + li * (fs * 0.38));
+        });
+        return y + lines.length * (fs * 0.38);
+      }
+
+      // Full text width (no QR subtraction for top rows)
+      function drawTextFull(text, x, y, fs, bold, color) {
+        pdf.setFontSize(fs);
+        pdf.setFont("helvetica", bold ? "bold" : "normal");
+        pdf.setTextColor(color[0], color[1], color[2]);
+        var maxW = lw - pad*2;
+        var lines = pdf.splitTextToSize(String(text||""), maxW);
+        lines.forEach(function(line, li) {
+          pdf.text(line, x, y + li * (fs * 0.38));
+        });
+        return y + lines.length * (fs * 0.38);
+      }
+
+      var tx = x0 + pad;
+      var ty = y0 + padT;
+
+      // ── ProductName ──────────────────────────────────────
+      pdf.setFontSize(fsBig);
+      pdf.setFont("helvetica", "bold");
+      pdf.setTextColor(26,26,46);
+      var nameLabel = "ProductName - ";
+      var nameLabelW = pdf.getTextWidth(nameLabel);
+      pdf.text(nameLabel, tx, ty);
+      pdf.setTextColor(192,57,43);
+      // accent dash already in nameLabel, now product name in dark
+      pdf.setTextColor(26,26,46);
+      var nameLines = pdf.splitTextToSize(String(p.name||""), lw - pad*2 - nameLabelW);
+      pdf.text(nameLines[0]||"", tx + nameLabelW, ty);
+      if (nameLines.length > 1) {
+        for (var nl=1;nl<nameLines.length;nl++) {
+          ty += fsBig * 0.38;
+          pdf.text(nameLines[nl], tx, ty);
+        }
+      }
+      ty += fsBig * 0.42;
+
+      // ── Description ─────────────────────────────────────
+      pdf.setFontSize(fsMed);
+      pdf.setFont("helvetica", "bold");
+      pdf.setTextColor(26,26,46);
+      pdf.text("Description", tx, ty);
+      var descLabelW = pdf.getTextWidth("Description ");
+      pdf.setFont("helvetica", "normal");
+      pdf.setTextColor(74,74,106);
+      var descLines = pdf.splitTextToSize(String(p.description||""), lw - pad*2 - descLabelW);
+      pdf.text(descLines[0]||"", tx + descLabelW, ty);
+      if (descLines.length > 1) {
+        for (var dl=1;dl<descLines.length;dl++) {
+          ty += fsMed * 0.38;
+          pdf.text(descLines[dl], tx, ty);
+        }
+      }
+      ty += fsMed * 0.42;
+
+      // ── Use ─────────────────────────────────────────────
+      pdf.setFontSize(fsMed);
+      pdf.setFont("helvetica", "bold");
+      pdf.setTextColor(26,26,46);
+      pdf.text("Use - ", tx, ty);
+      var useLabelW = pdf.getTextWidth("Use - ");
+      pdf.setFont("helvetica", "normal");
+      pdf.setTextColor(74,74,106);
+      var useLines = pdf.splitTextToSize(String(p.use||""), lw - pad*2 - useLabelW);
+      pdf.text(useLines[0]||"", tx + useLabelW, ty);
+      if (useLines.length > 1) {
+        for (var ul=1;ul<useLines.length;ul++) {
+          ty += fsMed * 0.38;
+          pdf.text(useLines[ul], tx, ty);
+        }
+      }
+      ty += fsMed * 0.44;
+
+      // ── Divider line ─────────────────────────────────────
+      pdf.setDrawColor(200,200,200);
+      pdf.setLineWidth(0.15);
+      pdf.setLineDashPattern([0.5,0.5], 0);
+      pdf.line(x0+pad, ty, x0+lw-pad, ty);
+      pdf.setLineDashPattern([], 0);
+      ty += 1.2;
+
+      // ── Footer (website, address, mob) ───────────────────
+      var qrX = x0 + lw - pad - qrSize;
+      var qrY = y0 + lh - pad - qrSize;
+      var footMaxW = lw - pad*2 - qrSize - 1.5;
+
+      pdf.setFontSize(fsSmall);
+
+      // Website
+      pdf.setFont("helvetica", "bold");
+      pdf.setTextColor(192,57,43);
+      pdf.text("Website:- ", tx, ty);
+      var webLW = pdf.getTextWidth("Website:- ");
+      pdf.setFont("helvetica", "normal");
+      pdf.setTextColor(74,74,106);
+      pdf.text(String(companyConfig.website||""), tx+webLW, ty);
+      ty += fsSmall * 0.42;
+
+      // Address
+      pdf.setFont("helvetica", "bold");
+      pdf.setTextColor(26,26,46);
+      pdf.text("Address:- ", tx, ty);
+      var addrLW = pdf.getTextWidth("Address:- ");
+      pdf.setFont("helvetica", "normal");
+      pdf.setTextColor(74,74,106);
+      var addrLines = pdf.splitTextToSize(String(companyConfig.address||""), footMaxW - addrLW);
+      pdf.text(addrLines[0]||"", tx+addrLW, ty);
+      if (addrLines.length > 1) {
+        for (var al=1;al<addrLines.length;al++) {
+          ty += fsSmall * 0.38;
+          pdf.text(addrLines[al], tx, ty);
+        }
+      }
+      ty += fsSmall * 0.42;
+
+      // Mob
+      pdf.setFont("helvetica", "bold");
+      pdf.setTextColor(26,26,46);
+      pdf.text("Mob- ", tx, ty);
+      var mobLW = pdf.getTextWidth("Mob- ");
+      pdf.setFont("helvetica", "normal");
+      pdf.setTextColor(74,74,106);
+      pdf.text(String(companyConfig.mobile||""), tx+mobLW, ty);
+
+      // ── QR code image ────────────────────────────────────
+      if (qrB64) {
+        try {
+          pdf.addImage(qrB64, "PNG", qrX, qrY, qrSize, qrSize);
+        } catch(e2) { /* skip if image fails */ }
+      }
+
+      // ── Sr.No watermark ──────────────────────────────────
+      pdf.setFontSize(fsSmall * 0.8);
+      pdf.setFont("helvetica", "normal");
+      pdf.setTextColor(190,190,190);
+      pdf.text("#"+String(p.srno||""), x0+lw-pad, y0+padT, {align:"right"});
+    });
+
+    var sr    = document.getElementById("srFilter");
+    var pname = sr.options[sr.selectedIndex]
+      ? sr.options[sr.selectedIndex].textContent.replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,30)
+      : "label";
+    pdf.save("label_"+sz.n+"up_"+sz.wm+"x"+sz.hm+"mm_"+pname+"_"
+      +new Date().toISOString().slice(0,10)+".pdf");
+
+  } catch(e) {
+    alert("PDF error: "+e.message);
+  } finally {
+    document.getElementById("pdfOvl").classList.remove("show");
+  }
+}
+
+/* ══ HELPERS ══════════════════════════════════════════════ */
+function waitImgs(el) {
+  return Promise.all(Array.from(el.querySelectorAll("img")).map(function(img){
+    if (img.complete) return Promise.resolve();
+    return new Promise(function(res){ img.onload = img.onerror = res; });
+  }));
+}
+
+// Fetch an image URL and return a base64 data URL (bypasses CORS for jsPDF)
+function fetchImageAsBase64(url) {
+  return new Promise(function(resolve, reject) {
+    var img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = function() {
+      var c = document.createElement("canvas");
+      c.width  = img.naturalWidth  || img.width;
+      c.height = img.naturalHeight || img.height;
+      c.getContext("2d").drawImage(img, 0, 0);
+      try { resolve(c.toDataURL("image/png")); }
+      catch(e) { reject(e); }
+    };
+    img.onerror = function() { reject(new Error("QR load failed")); };
+    img.src = url;
+  });
+}
+function mkQr(url) {
+  if (!url || !String(url).trim()) return null;
+  return "https://api.qrserver.com/v1/create-qr-code/?size=80x80&data="
+    +encodeURIComponent(String(url).trim());
+}
+function esc(s) {
+  return String(s||"")
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+function setSt(msg, col) {
+  document.getElementById("statusTxt").textContent = msg;
+  document.getElementById("sdot").style.background = col;
+}
+function showErr(msg) {
+  document.getElementById("content").innerHTML =
+    '<div class="state-msg"><div class="icon">⚠️</div><div>'+esc(msg)+'</div></div>';
+  document.getElementById("countBadge").textContent = "Error";
+  document.getElementById("btnPdf").disabled = true;
+}
+
+/* ══ PRINT LABEL ══════════════════════════════════════════ */
+function printLabels() {
+  var grid = document.getElementById("labelGrid");
+  if (!grid) { alert("Generate labels first, then print."); return; }
+  window.print();
+}
+
+/* ══ BOOT ═════════════════════════════════════════════════ */
+loadProducts();
+</script>
+</body>
+</html>
