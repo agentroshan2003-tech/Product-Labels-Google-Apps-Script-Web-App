@@ -7,13 +7,13 @@ A Google Apps Script web application that reads product data from a **Google She
 ## 📸 Screenshots
 
 ### Web App — 21 labels / sheet (70 × 41 mm)
-![Web App Overview](screenshot_webapp.jpg)
+![Web App Overview](Screenshot%20001.jpg)
 
 ### 4 labels / sheet (105 × 148 mm)
-![4 labels per sheet](screenshot_labels_4up.jpg)
+![4 labels per sheet](Screenshot%202026-05-10%20172808.jpg)
 
 ### 27 labels / sheet (70 × 32 mm)
-![27 labels per sheet](screenshot_labels_27up.jpg)
+![27 labels per sheet](Screenshot%202026-05-10%20172832.jpg)
 
 ---
 
